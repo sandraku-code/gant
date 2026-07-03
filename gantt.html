@@ -1,0 +1,857 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Chronoline · 甘特圖排程系統</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#F5F6F8; --surface:#FFFFFF; --ink:#191C2B; --muted:#7A828F;
+  --line:#E9ECF1; --grid:#F1F3F6; --weekend:#F8F9FB;
+  --accent:#4C6EF5; --accent-weak:#EDF0FF; --today:#FA5252;
+  --shadow:0 1px 2px rgba(20,24,45,.06),0 4px 16px rgba(20,24,45,.06);
+  --shadow-lg:0 8px 40px rgba(20,24,45,.16);
+  --radius:10px; --rowH:44px; --leftW:400px; --hdrH:60px;
+  --cat-plan:#4C6EF5; --cat-design:#7048E8; --cat-dev:#0CA678;
+  --cat-test:#F59F00; --cat-review:#E8590C; --cat-deploy:#E64980;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{
+  font-family:'Inter',system-ui,-apple-system,'Segoe UI','PingFang TC','Microsoft JhengHei',sans-serif;
+  background:var(--bg); color:var(--ink); font-size:13px; line-height:1.4;
+  -webkit-font-smoothing:antialiased; overflow:hidden;
+  font-variant-numeric:tabular-nums;
+}
+button{font-family:inherit;cursor:pointer;border:none;background:none;color:inherit}
+input,select{font-family:inherit;font-size:13px}
+
+.app{display:flex;flex-direction:column;height:100vh}
+
+/* ---------- Toolbar ---------- */
+.toolbar{
+  display:flex;align-items:center;gap:16px;padding:0 18px;height:58px;
+  background:var(--surface);border-bottom:1px solid var(--line);flex-shrink:0;
+}
+.brand{display:flex;align-items:center;gap:10px;padding-right:16px;border-right:1px solid var(--line)}
+.brand .mark{
+  width:30px;height:30px;border-radius:8px;flex-shrink:0;
+  background:linear-gradient(135deg,var(--accent),#7048E8);
+  display:flex;align-items:center;justify-content:center;color:#fff;
+  box-shadow:0 2px 8px rgba(76,110,245,.4);
+}
+.brand .name{font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:16px;letter-spacing:-.01em}
+.brand .name small{display:block;font-family:'Inter';font-weight:500;font-size:10px;color:var(--muted);letter-spacing:.06em;text-transform:uppercase}
+.proj-name{
+  font-family:'Space Grotesk',sans-serif;font-weight:600;font-size:15px;
+  border:1px solid transparent;border-radius:7px;padding:5px 9px;min-width:120px;
+  background:transparent;transition:.15s;
+}
+.proj-name:hover{background:var(--bg)}
+.proj-name:focus{outline:none;background:#fff;border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-weak)}
+.spacer{flex:1}
+
+.seg{display:flex;background:var(--bg);border-radius:9px;padding:3px;gap:2px}
+.seg button{padding:6px 13px;border-radius:6px;font-weight:600;font-size:12px;color:var(--muted);transition:.15s}
+.seg button.on{background:var(--surface);color:var(--ink);box-shadow:var(--shadow)}
+.seg button:hover:not(.on){color:var(--ink)}
+
+.btn{
+  display:inline-flex;align-items:center;gap:7px;padding:8px 14px;border-radius:8px;
+  font-weight:600;font-size:12.5px;background:var(--bg);color:var(--ink);transition:.15s;
+  border:1px solid transparent;
+}
+.btn:hover{background:#EBEDF1}
+.btn.primary{background:var(--accent);color:#fff;box-shadow:0 2px 8px rgba(76,110,245,.35)}
+.btn.primary:hover{background:#3b5bdb}
+.btn svg{width:15px;height:15px}
+.icon-btn{width:34px;height:34px;border-radius:8px;display:flex;align-items:center;justify-content:center;background:var(--bg);transition:.15s}
+.icon-btn:hover{background:#EBEDF1}
+.icon-btn svg{width:16px;height:16px}
+.toggle{display:flex;align-items:center;gap:8px;font-weight:600;font-size:12px;color:var(--muted);cursor:pointer;user-select:none}
+.toggle input{display:none}
+.toggle .track{width:34px;height:19px;border-radius:20px;background:#D5D9E0;position:relative;transition:.2s;flex-shrink:0}
+.toggle .track::after{content:"";position:absolute;top:2px;left:2px;width:15px;height:15px;border-radius:50%;background:#fff;transition:.2s;box-shadow:0 1px 3px rgba(0,0,0,.2)}
+.toggle input:checked + .track{background:var(--today)}
+.toggle input:checked + .track::after{transform:translateX(15px)}
+.toggle.on{color:var(--ink)}
+
+/* ---------- Gantt shell ---------- */
+.gantt{display:flex;flex:1;overflow:hidden;background:var(--surface)}
+.left{width:var(--leftW);flex-shrink:0;display:flex;flex-direction:column;border-right:1px solid var(--line);z-index:3;background:var(--surface)}
+.right{flex:1;display:flex;flex-direction:column;overflow:hidden;position:relative}
+
+/* left header + body */
+.lhead{height:var(--hdrH);flex-shrink:0;display:flex;align-items:flex-end;border-bottom:1px solid var(--line);background:var(--surface)}
+.lhead .col{padding:0 8px 11px;font-size:10.5px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
+.lbody{flex:1;overflow-y:hidden;overflow-x:hidden}
+
+.col-name{flex:1;min-width:0}
+.col-dur{width:52px;text-align:center;flex-shrink:0}
+.col-prog{width:56px;text-align:center;flex-shrink:0}
+.col-who{width:64px;flex-shrink:0}
+
+.trow{display:flex;align-items:center;height:var(--rowH);border-bottom:1px solid var(--grid);position:relative;cursor:default}
+.trow:hover{background:#FBFCFE}
+.trow.sel{background:var(--accent-weak)}
+.trow .cell{padding:0 8px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.trow .c-name{flex:1;min-width:0;display:flex;align-items:center;gap:6px}
+.trow .c-dur{width:52px;text-align:center;flex-shrink:0;color:var(--muted);font-size:12px;font-weight:500}
+.trow .c-prog{width:56px;flex-shrink:0;display:flex;align-items:center;justify-content:center}
+.trow .c-who{width:64px;flex-shrink:0;padding:0 8px}
+.caret{width:16px;height:16px;flex-shrink:0;display:flex;align-items:center;justify-content:center;border-radius:4px;color:var(--muted);transition:.15s}
+.caret:hover{background:var(--line);color:var(--ink)}
+.caret svg{width:11px;height:11px;transition:transform .18s}
+.caret.collapsed svg{transform:rotate(-90deg)}
+.caret.hidden{visibility:hidden;pointer-events:none}
+.dot{width:8px;height:8px;border-radius:2px;flex-shrink:0}
+.tname{overflow:hidden;text-overflow:ellipsis;font-weight:500}
+.trow.parent .tname{font-weight:700}
+.tname.milestone{font-style:italic}
+.ring{width:26px;height:26px;transform:rotate(-90deg)}
+.ring circle{fill:none;stroke-width:3}
+.ring .bg{stroke:var(--grid)}
+.plabel{position:absolute;font-size:9px;font-weight:700;color:var(--muted)}
+.who{width:26px;height:26px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;color:#fff;flex-shrink:0}
+.rowact{position:absolute;right:6px;display:none;gap:2px}
+.trow:hover .rowact{display:flex}
+.rowact button{width:24px;height:24px;border-radius:6px;display:flex;align-items:center;justify-content:center;background:var(--surface);color:var(--muted);box-shadow:var(--shadow)}
+.rowact button:hover{color:var(--ink);background:var(--bg)}
+.rowact svg{width:13px;height:13px}
+.indent{flex-shrink:0}
+
+/* right header + body */
+.rhead{height:var(--hdrH);flex-shrink:0;overflow:hidden;position:relative;border-bottom:1px solid var(--line);background:var(--surface)}
+.rhead-inner{position:absolute;top:0;left:0;height:100%}
+.tier-major{display:flex;height:26px;border-bottom:1px solid var(--grid)}
+.tier-minor{display:flex;height:34px}
+.mj{border-right:1px solid var(--line);padding:5px 8px;font-size:11px;font-weight:700;font-family:'Space Grotesk',sans-serif;white-space:nowrap;overflow:hidden;color:var(--ink)}
+.mn{border-right:1px solid var(--grid);display:flex;align-items:center;justify-content:center;font-size:10.5px;font-weight:600;color:var(--muted);flex-shrink:0}
+.mn.we{background:var(--weekend)}
+.mn.first{color:var(--ink)}
+
+.rbody{flex:1;overflow:auto;position:relative}
+.canvas{position:relative}
+.grid-lines{position:absolute;top:0;left:0;height:100%;pointer-events:none}
+.gl{position:absolute;top:0;height:100%;border-left:1px solid var(--grid)}
+.gl.we{background:var(--weekend)}
+.gl.mo{border-left-color:var(--line)}
+.row-stripes{position:absolute;top:0;left:0;width:100%}
+.rs{height:var(--rowH);border-bottom:1px solid var(--grid)}
+.rs:hover{background:#FBFCFE}
+.today-line{position:absolute;top:0;width:2px;height:100%;background:var(--today);pointer-events:none;z-index:5}
+.today-flag{position:absolute;top:0;transform:translateX(-50%);background:var(--today);color:#fff;font-size:9px;font-weight:700;padding:2px 6px;border-radius:0 0 5px 5px;white-space:nowrap;z-index:6}
+
+.bars{position:absolute;top:0;left:0}
+.dep-svg{position:absolute;top:0;left:0;pointer-events:none;z-index:4;overflow:visible}
+.dep-path{fill:none;stroke:#B4BBC6;stroke-width:1.5}
+.dep-path.crit{stroke:var(--today);stroke-width:2}
+.dep-arrow{fill:#B4BBC6}
+.dep-arrow.crit{fill:var(--today)}
+
+.bar{
+  position:absolute;height:24px;border-radius:6px;cursor:grab;user-select:none;
+  display:flex;align-items:center;box-shadow:0 1px 3px rgba(20,24,45,.18);
+  transition:box-shadow .15s;overflow:hidden;
+}
+.bar:hover{box-shadow:0 2px 10px rgba(20,24,45,.28)}
+.bar.dragging{cursor:grabbing;box-shadow:var(--shadow-lg);opacity:.92;z-index:20}
+.bar.crit{outline:2px solid var(--today);outline-offset:1px}
+.bar .fill{position:absolute;top:0;left:0;height:100%;background:rgba(255,255,255,.34);border-radius:6px 0 0 6px}
+.bar .lbl{position:relative;padding:0 10px;font-size:11px;font-weight:600;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:0 1px 1px rgba(0,0,0,.15);pointer-events:none}
+.bar .hdl{position:absolute;top:0;width:8px;height:100%;cursor:ew-resize;z-index:2}
+.bar .hdl.l{left:0}.bar .hdl.r{right:0}
+.bar.parent{height:14px;border-radius:4px;background:transparent!important;box-shadow:none}
+.bar.parent .cap{position:absolute;height:6px;background:var(--ink);opacity:.55;top:4px}
+.bar.parent .cap.mid{left:0;width:100%;height:3px;top:5.5px}
+.bar.parent .cap.l{left:0;width:8px;border-radius:2px 2px 0 0;clip-path:polygon(0 0,100% 0,100% 40%,50% 100%,0 40%)}
+.bar.parent .cap.r{right:0;width:8px;border-radius:2px 2px 0 0;clip-path:polygon(0 0,100% 0,100% 40%,50% 100%,0 40%)}
+.bar.parent .lbl{color:var(--ink);text-shadow:none;top:-16px;position:absolute;left:0}
+.bar-out{position:absolute;font-size:10px;font-weight:600;color:var(--muted);white-space:nowrap;display:flex;align-items:center;height:24px;pointer-events:none}
+
+.ms{position:absolute;width:20px;height:20px;transform:rotate(45deg);cursor:grab;box-shadow:0 1px 4px rgba(20,24,45,.3);border-radius:3px}
+.ms.dragging{cursor:grabbing;box-shadow:var(--shadow-lg);z-index:20}
+.ms.crit{outline:2px solid var(--today);outline-offset:1px}
+.ms-lbl{position:absolute;font-size:11px;font-weight:600;white-space:nowrap;pointer-events:none;height:24px;display:flex;align-items:center}
+
+/* empty */
+.empty{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;color:var(--muted);gap:12px}
+.empty svg{width:44px;height:44px;opacity:.4}
+
+/* ---------- Modal ---------- */
+.overlay{position:fixed;inset:0;background:rgba(25,28,43,.4);backdrop-filter:blur(2px);display:none;align-items:center;justify-content:center;z-index:100}
+.overlay.show{display:flex}
+.modal{background:var(--surface);border-radius:16px;box-shadow:var(--shadow-lg);width:460px;max-width:92vw;max-height:90vh;overflow:auto}
+.modal h3{font-family:'Space Grotesk',sans-serif;font-size:17px;padding:22px 24px 4px}
+.modal .sub{padding:0 24px 18px;color:var(--muted);font-size:12px}
+.form{padding:0 24px 8px;display:flex;flex-direction:column;gap:15px}
+.field label{display:block;font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;margin-bottom:6px}
+.field input,.field select{
+  width:100%;padding:9px 11px;border:1px solid var(--line);border-radius:8px;background:var(--bg);transition:.15s;
+}
+.field input:focus,.field select:focus{outline:none;border-color:var(--accent);background:#fff;box-shadow:0 0 0 3px var(--accent-weak)}
+.row2{display:flex;gap:12px}.row2 .field{flex:1}
+.swatches{display:flex;gap:8px;flex-wrap:wrap}
+.sw{width:30px;height:30px;border-radius:8px;cursor:pointer;position:relative;transition:.15s}
+.sw:hover{transform:scale(1.08)}
+.sw.on::after{content:"";position:absolute;inset:-3px;border:2px solid var(--ink);border-radius:10px}
+.dep-picker{display:flex;flex-direction:column;gap:6px;max-height:130px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:8px;background:var(--bg)}
+.dep-item{display:flex;align-items:center;gap:8px;padding:4px 6px;border-radius:6px;cursor:pointer;font-size:12px}
+.dep-item:hover{background:#fff}
+.dep-item input{width:auto;margin:0}
+.range-wrap{display:flex;align-items:center;gap:10px}
+.range-wrap input[type=range]{flex:1;accent-color:var(--accent)}
+.range-val{width:46px;text-align:right;font-weight:700}
+.modal-foot{display:flex;justify-content:space-between;align-items:center;padding:18px 24px 22px;gap:10px}
+.link-danger{color:var(--today);font-weight:600;font-size:12.5px}
+.link-danger:hover{text-decoration:underline}
+.foot-r{display:flex;gap:10px}
+
+/* scrollbar */
+.rbody::-webkit-scrollbar{width:11px;height:11px}
+.rbody::-webkit-scrollbar-thumb{background:#CBD1DA;border-radius:6px;border:3px solid var(--surface)}
+.rbody::-webkit-scrollbar-thumb:hover{background:#AAB2BF}
+.dep-picker::-webkit-scrollbar,.modal::-webkit-scrollbar{width:8px}
+.dep-picker::-webkit-scrollbar-thumb,.modal::-webkit-scrollbar-thumb{background:#CBD1DA;border-radius:5px}
+
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="app">
+  <!-- Toolbar -->
+  <div class="toolbar">
+    <div class="brand">
+      <div class="mark">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M3 5h11M3 12h7M3 19h14"/></svg>
+      </div>
+      <div class="name">Chronoline<small>Gantt Planner</small></div>
+    </div>
+    <input class="proj-name" id="projName" value="產品上線專案" spellcheck="false">
+    <div class="spacer"></div>
+    <label class="toggle" id="critToggle">
+      <input type="checkbox" id="critChk"><span class="track"></span>關鍵路徑
+    </label>
+    <div class="seg" id="zoomSeg">
+      <button data-z="day">日</button>
+      <button data-z="week" class="on">週</button>
+      <button data-z="month">月</button>
+    </div>
+    <button class="icon-btn" id="todayBtn" title="跳到今天">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/><circle cx="12" cy="15" r="1.6" fill="currentColor" stroke="none"/></svg>
+    </button>
+    <button class="icon-btn" id="importBtn" title="匯入 JSON">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v13M7 12l5 5 5-5M5 21h14"/></svg>
+    </button>
+    <button class="icon-btn" id="exportBtn" title="匯出 JSON">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21V8M7 12l5-5 5 5M5 3h14"/></svg>
+    </button>
+    <button class="btn primary" id="addBtn">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>新增任務
+    </button>
+  </div>
+
+  <!-- Gantt -->
+  <div class="gantt">
+    <div class="left">
+      <div class="lhead">
+        <div class="col col-name">任務名稱</div>
+        <div class="col col-dur">工期</div>
+        <div class="col col-prog">進度</div>
+        <div class="col col-who">負責</div>
+      </div>
+      <div class="lbody" id="lbody"></div>
+    </div>
+    <div class="right">
+      <div class="rhead" id="rhead"><div class="rhead-inner" id="rheadInner"></div></div>
+      <div class="rbody" id="rbody">
+        <div class="canvas" id="canvas">
+          <div class="grid-lines" id="gridLines"></div>
+          <div class="row-stripes" id="rowStripes"></div>
+          <div class="today-line" id="todayLine"></div>
+          <svg class="dep-svg" id="depSvg"></svg>
+          <div class="bars" id="bars"></div>
+        </div>
+        <div class="empty" id="emptyState" style="display:none">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M3 5h11M3 12h7M3 19h14"/></svg>
+          <div>還沒有任務。點右上角「新增任務」開始排程。</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Modal -->
+<div class="overlay" id="overlay">
+  <div class="modal">
+    <h3 id="modalTitle">新增任務</h3>
+    <div class="sub" id="modalSub">設定任務的名稱、時間與相依關係</div>
+    <div class="form">
+      <div class="field">
+        <label>任務名稱</label>
+        <input id="fName" placeholder="例如:介面設計">
+      </div>
+      <div class="row2">
+        <div class="field"><label>開始日期</label><input type="date" id="fStart"></div>
+        <div class="field"><label>結束日期</label><input type="date" id="fEnd"></div>
+      </div>
+      <div class="row2">
+        <div class="field">
+          <label>類型</label>
+          <select id="fType">
+            <option value="task">一般任務</option>
+            <option value="milestone">里程碑</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>負責人縮寫</label>
+          <input id="fWho" placeholder="AB" maxlength="3">
+        </div>
+      </div>
+      <div class="field">
+        <label>進度</label>
+        <div class="range-wrap">
+          <input type="range" id="fProg" min="0" max="100" step="5" value="0">
+          <span class="range-val" id="fProgVal">0%</span>
+        </div>
+      </div>
+      <div class="field">
+        <label>顏色 / 分類</label>
+        <div class="swatches" id="fSwatches"></div>
+      </div>
+      <div class="field">
+        <label>相依於(需先完成)</label>
+        <div class="dep-picker" id="fDeps"></div>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="link-danger" id="delBtn" style="visibility:hidden">刪除任務</button>
+      <div class="foot-r">
+        <button class="btn" id="cancelBtn">取消</button>
+        <button class="btn primary" id="saveBtn">儲存</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<input type="file" id="fileInput" accept="application/json" style="display:none">
+
+<script>
+"use strict";
+(function(){
+const $=(s,r=document)=>r.querySelector(s);
+const $$=(s,r=document)=>[...r.querySelectorAll(s)];
+const DAY=86400000;
+const CATS=[
+  {key:'plan',   name:'規劃',   color:getVar('--cat-plan')},
+  {key:'design', name:'設計',   color:getVar('--cat-design')},
+  {key:'dev',    name:'開發',   color:getVar('--cat-dev')},
+  {key:'test',   name:'測試',   color:getVar('--cat-test')},
+  {key:'review', name:'審核',   color:getVar('--cat-review')},
+  {key:'deploy', name:'部署',   color:getVar('--cat-deploy')},
+];
+function getVar(v){return getComputedStyle(document.documentElement).getPropertyValue(v).trim();}
+
+const ZOOM={
+  day:  {dayW:38, minor:'day',   major:'month', pad:2},
+  week: {dayW:17, minor:'week',  major:'month', pad:7},
+  month:{dayW:5.2,minor:'month', major:'year',  pad:20},
+};
+
+// ---------- date utils ----------
+const iso=d=>{const x=new Date(d);return x.getFullYear()+'-'+String(x.getMonth()+1).padStart(2,'0')+'-'+String(x.getDate()).padStart(2,'0');};
+const parse=s=>{const[y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d);};
+const addDays=(s,n)=>{const d=parse(iso(s));d.setDate(d.getDate()+n);return d;};
+const diffDays=(a,b)=>Math.round((parse(iso(b))-parse(iso(a)))/DAY);
+const fmt=(d,o)=>parse(iso(d)).toLocaleDateString('zh-TW',o);
+const startOfWeek=d=>{const x=parse(iso(d));const w=(x.getDay()+6)%7;x.setDate(x.getDate()-w);return x;};
+const isWeekend=d=>{const w=parse(iso(d)).getDay();return w===0||w===6;};
+
+// ---------- state ----------
+let state=load()||seed();
+let zoom='week';
+let showCrit=false;
+let editingId=null;
+let range={start:null,end:null,days:0};
+
+function seed(){
+  const t=new Date();const base=addDays(t,-10);
+  const mk=(o)=>Object.assign({progress:0,cat:'plan',who:'',deps:[],type:'task',collapsed:false,parentId:null},o);
+  const id=(()=>{let n=0;return()=>'t'+(++n);})();
+  const a=id(),a1=id(),a2=id(),b=id(),b1=id(),b2=id(),c=id(),c1=id(),d=id(),e=id();
+  return {name:'產品上線專案', tasks:[
+    mk({id:a,name:'需求與規劃',cat:'plan',type:'task',progress:100,who:'PM',start:iso(base),end:iso(addDays(base,6))}),
+    mk({id:a1,name:'市場調研',parentId:a,cat:'plan',progress:100,who:'RC',start:iso(base),end:iso(addDays(base,3))}),
+    mk({id:a2,name:'需求文件',parentId:a,cat:'plan',progress:100,who:'PM',start:iso(addDays(base,3)),end:iso(addDays(base,6)),deps:[a1]}),
+    mk({id:b,name:'設計階段',cat:'design',progress:60,who:'DS',start:iso(addDays(base,7)),end:iso(addDays(base,17))}),
+    mk({id:b1,name:'UX 線框圖',parentId:b,cat:'design',progress:100,who:'UX',start:iso(addDays(base,7)),end:iso(addDays(base,11)),deps:[a2]}),
+    mk({id:b2,name:'UI 視覺稿',parentId:b,cat:'design',progress:40,who:'UI',start:iso(addDays(base,11)),end:iso(addDays(base,17)),deps:[b1]}),
+    mk({id:c,name:'開發實作',cat:'dev',progress:20,who:'EN',start:iso(addDays(base,18)),end:iso(addDays(base,34)),deps:[b2]}),
+    mk({id:c1,name:'測試與修正',cat:'test',progress:0,who:'QA',start:iso(addDays(base,32)),end:iso(addDays(base,40)),deps:[c]}),
+    mk({id:d,name:'正式發布',type:'milestone',cat:'deploy',progress:0,who:'PM',start:iso(addDays(base,42)),end:iso(addDays(base,42)),deps:[c1]}),
+    mk({id:e,name:'上線後回顧',cat:'review',progress:0,who:'PM',start:iso(addDays(base,44)),end:iso(addDays(base,47)),deps:[d]}),
+  ]};
+}
+function save(){try{localStorage.setItem('chronoline_v1',JSON.stringify(state));}catch(e){}}
+function load(){try{const s=localStorage.getItem('chronoline_v1');return s?JSON.parse(s):null;}catch(e){return null;}}
+
+// ---------- tree / ordering ----------
+function flatten(){
+  const byParent={};
+  state.tasks.forEach(t=>{const p=t.parentId||'_root';(byParent[p]=byParent[p]||[]).push(t);});
+  const out=[];
+  const walk=(pid,depth,hidden)=>{
+    (byParent[pid]||[]).forEach(t=>{
+      const isHidden=hidden;
+      out.push({t,depth,hidden:isHidden});
+      const kids=byParent[t.id];
+      if(kids&&kids.length) walk(t.id,depth+1,isHidden||t.collapsed);
+    });
+  };
+  walk('_root',0,false);
+  return out;
+}
+function children(id){return state.tasks.filter(t=>t.parentId===id);}
+function isParent(id){return state.tasks.some(t=>t.parentId===id);}
+function getTask(id){return state.tasks.find(t=>t.id===id);}
+
+// parent rollup: parent span = min child start .. max child end, progress = weighted avg
+function rollup(){
+  const order=[...state.tasks].filter(t=>isParent(t.id));
+  // process deepest first: sort by depth desc
+  const depth=id=>{let d=0,c=getTask(id);while(c&&c.parentId){d++;c=getTask(c.parentId);}return d;};
+  order.sort((x,y)=>depth(y.id)-depth(x.id));
+  order.forEach(p=>{
+    const ks=children(p.id);
+    if(!ks.length)return;
+    let ms=parse(ks[0].start),me=parse(ks[0].end),tot=0,done=0;
+    ks.forEach(k=>{
+      if(parse(k.start)<ms)ms=parse(k.start);
+      if(parse(k.end)>me)me=parse(k.end);
+      const dur=Math.max(1,diffDays(k.start,k.end)+1);
+      tot+=dur;done+=dur*(k.progress/100);
+    });
+    p.start=iso(ms);p.end=iso(me);
+    p.progress=tot?Math.round(done/tot*100):0;
+  });
+}
+
+// ---------- critical path (CPM over dependency DAG using durations) ----------
+function criticalSet(){
+  const leaf=state.tasks.filter(t=>!isParent(t.id));
+  const map={};leaf.forEach(t=>map[t.id]=t);
+  const dur=t=>t.type==='milestone'?0:Math.max(1,diffDays(t.start,t.end)+1);
+  const preds=id=>(map[id].deps||[]).filter(d=>map[d]);
+  const succs={};leaf.forEach(t=>succs[t.id]=[]);
+  leaf.forEach(t=>preds(t.id).forEach(p=>succs[p].push(t.id)));
+  // topo order
+  const indeg={};leaf.forEach(t=>indeg[t.id]=preds(t.id).length);
+  const q=leaf.filter(t=>indeg[t.id]===0).map(t=>t.id);const topo=[];
+  const ind={...indeg};
+  while(q.length){const n=q.shift();topo.push(n);succs[n].forEach(s=>{if(--ind[s]===0)q.push(s);});}
+  if(topo.length!==leaf.length)return new Set(); // cycle -> skip
+  const ES={},EF={};
+  topo.forEach(id=>{const es=preds(id).reduce((m,p)=>Math.max(m,EF[p]),0);ES[id]=es;EF[id]=es+dur(map[id]);});
+  const projEnd=Math.max(0,...leaf.map(t=>EF[t.id]));
+  const LF={},LS={};
+  [...topo].reverse().forEach(id=>{
+    const ss=succs[id];
+    const lf=ss.length?Math.min(...ss.map(s=>LS[s])):projEnd;
+    LF[id]=lf;LS[id]=lf-dur(map[id]);
+  });
+  const crit=new Set();
+  leaf.forEach(t=>{if(Math.abs((LS[t.id]||0)-(ES[t.id]||0))<0.001)crit.add(t.id);});
+  // mark parents critical if any child critical
+  state.tasks.filter(t=>isParent(t.id)).forEach(p=>{
+    if(children(p.id).some(k=>crit.has(k.id)||descCrit(k.id,crit)))crit.add(p.id);
+  });
+  return crit;
+}
+function descCrit(id,crit){return children(id).some(k=>crit.has(k.id)||descCrit(k.id,crit));}
+
+// ---------- range ----------
+function computeRange(){
+  if(!state.tasks.length){const t=new Date();range={start:addDays(t,-7),end:addDays(t,21),days:28};return;}
+  let mn=parse(state.tasks[0].start),mx=parse(state.tasks[0].end);
+  state.tasks.forEach(t=>{if(parse(t.start)<mn)mn=parse(t.start);if(parse(t.end)>mx)mx=parse(t.end);});
+  const z=ZOOM[zoom];
+  mn=addDays(mn,-z.pad);mx=addDays(mx,z.pad);
+  if(zoom!=='month'){mn=startOfWeek(mn);}
+  range={start:mn,end:mx,days:diffDays(mn,mx)+1};
+}
+const xOf=d=>diffDays(range.start,d)*ZOOM[zoom].dayW;
+
+// ---------- render ----------
+function render(){
+  rollup();save();
+  computeRange();
+  const z=ZOOM[zoom];
+  const totalW=range.days*z.dayW;
+  const rows=flatten().filter(r=>!r.hidden);
+  const crit=showCrit?criticalSet():new Set();
+  const catColor=k=>(CATS.find(c=>c.key===k)||CATS[0]).color;
+
+  $('#emptyState').style.display=state.tasks.length?'none':'flex';
+  $('#canvas').style.display=state.tasks.length?'block':'none';
+
+  // ----- left body -----
+  const lb=$('#lbody');lb.innerHTML='';
+  rows.forEach(({t,depth})=>{
+    const par=isParent(t.id);
+    const row=document.createElement('div');
+    row.className='trow'+(par?' parent':'')+(t.id===editingId?' sel':'');
+    row.dataset.id=t.id;
+    const indent=depth*18;
+    row.innerHTML=`
+      <div class="cell c-name">
+        <span class="indent" style="width:${indent}px"></span>
+        <span class="caret ${par?'':'hidden'} ${t.collapsed?'collapsed':''}" data-caret="${t.id}">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
+        </span>
+        ${par?'':`<span class="dot" style="background:${catColor(t.cat)}"></span>`}
+        <span class="tname ${t.type==='milestone'?'milestone':''}">${esc(t.name)}${t.type==='milestone'?' ◆':''}</span>
+      </div>
+      <div class="cell c-dur">${t.type==='milestone'?'—':(diffDays(t.start,t.end)+1)+'d'}</div>
+      <div class="cell c-prog">${progRing(t.progress,catColor(t.cat))}</div>
+      <div class="cell c-who">${t.who?`<span class="who" style="background:${catColor(t.cat)}">${esc(t.who)}</span>`:''}</div>
+      <div class="rowact">
+        <button data-add="${t.id}" title="加子任務"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
+        <button data-edit="${t.id}" title="編輯"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg></button>
+      </div>`;
+    lb.appendChild(row);
+  });
+
+  // ----- right header -----
+  const ticks=buildTicks();
+  const ri=$('#rheadInner');ri.style.width=totalW+'px';
+  ri.innerHTML=`<div class="tier-major">${ticks.major.map(m=>`<div class="mj" style="width:${m.w}px">${m.label}</div>`).join('')}</div>
+    <div class="tier-minor">${ticks.minor.map(m=>`<div class="mn ${m.we?'we':''} ${m.first?'first':''}" style="width:${m.w}px">${m.label}</div>`).join('')}</div>`;
+
+  // ----- canvas -----
+  const H=rows.length*44;
+  $('#canvas').style.width=totalW+'px';
+  $('#canvas').style.height=H+'px';
+
+  // grid lines
+  const gl=$('#gridLines');gl.style.width=totalW+'px';
+  gl.innerHTML=ticks.minor.map(m=>`<div class="gl ${m.we?'we':''} ${m.mo?'mo':''}" style="left:${m.x}px;width:${m.w}px"></div>`).join('');
+
+  // row stripes
+  $('#rowStripes').innerHTML=rows.map((r,i)=>`<div class="rs" data-ri="${i}"></div>`).join('');
+
+  // today
+  const tl=$('#todayLine');const inRange=parse(iso(new Date()))>=range.start&&parse(iso(new Date()))<=range.end;
+  if(inRange){const tx=xOf(new Date())+z.dayW/2;tl.style.display='block';tl.style.left=tx+'px';
+    tl.innerHTML=`<div class="today-flag" style="left:0">今天</div>`;}
+  else tl.style.display='none';
+
+  // bars
+  const bars=$('#bars');bars.innerHTML='';
+  const pos={};
+  rows.forEach((r,i)=>{
+    const t=r.t;const par=isParent(t.id);
+    const y=i*44+(44-24)/2;
+    if(t.type==='milestone'){
+      const x=xOf(t.start)+z.dayW/2-10;
+      const el=document.createElement('div');
+      el.className='ms'+(crit.has(t.id)?' crit':'');
+      el.style.left=x+'px';el.style.top=(i*44+12)+'px';el.style.background=catColor(t.cat);el.dataset.id=t.id;
+      bars.appendChild(el);
+      const lbl=document.createElement('div');lbl.className='ms-lbl';
+      lbl.style.left=(x+26)+'px';lbl.style.top=(i*44)+'px';lbl.textContent=t.name;lbl.style.color=catColor(t.cat);
+      bars.appendChild(lbl);
+      pos[t.id]={x1:x,x2:x+20,yc:i*44+22};
+      return;
+    }
+    const x=xOf(t.start);
+    const w=Math.max(z.dayW,(diffDays(t.start,t.end)+1)*z.dayW);
+    pos[t.id]={x1:x,x2:x+w,yc:i*44+22};
+    if(par){
+      const el=document.createElement('div');
+      el.className='bar parent'+(crit.has(t.id)?' crit':'');
+      el.style.left=x+'px';el.style.top=(i*44+15)+'px';el.style.width=w+'px';el.dataset.id=t.id;
+      el.innerHTML=`<div class="cap mid" style="background:${catColor(t.cat)}"></div>
+        <div class="cap l" style="background:${catColor(t.cat)}"></div>
+        <div class="cap r" style="background:${catColor(t.cat)}"></div>`;
+      bars.appendChild(el);
+    }else{
+      const el=document.createElement('div');
+      el.className='bar'+(crit.has(t.id)?' crit':'');
+      el.style.left=x+'px';el.style.top=y+'px';el.style.width=w+'px';el.style.background=catColor(t.cat);el.dataset.id=t.id;
+      el.innerHTML=`<div class="fill" style="width:${t.progress}%"></div>
+        <div class="hdl l" data-hdl="l"></div><span class="lbl">${esc(t.name)}</span><div class="hdl r" data-hdl="r"></div>`;
+      bars.appendChild(el);
+      if(w<60){ // label outside for short bars
+        const out=document.createElement('div');out.className='bar-out';
+        out.style.left=(x+w+8)+'px';out.style.top=y+'px';out.textContent=t.name;el.querySelector('.lbl').style.display='none';
+        bars.appendChild(out);
+      }
+    }
+  });
+
+  // dependencies
+  drawDeps(rows,pos,crit,totalW,H);
+
+  // keep drag highlight after rebuild
+  if(drag){const b=$(`.bar[data-id="${drag.id}"],.ms[data-id="${drag.id}"]`);if(b)b.classList.add('dragging');}
+}
+
+function drawDeps(rows,pos,crit,W,H){
+  const svg=$('#depSvg');svg.setAttribute('width',W);svg.setAttribute('height',H);
+  svg.style.width=W+'px';svg.style.height=H+'px';
+  const visible=new Set(rows.map(r=>r.t.id));
+  let paths='';
+  rows.forEach(r=>{
+    const t=r.t;(t.deps||[]).forEach(dep=>{
+      if(!visible.has(dep)||!pos[dep]||!pos[t.id])return;
+      const a=pos[dep],b=pos[t.id];
+      const sx=a.x2,sy=a.yc,ex=b.x1,ey=b.yc;
+      const isC=crit.has(dep)&&crit.has(t.id);
+      const g=10;
+      let d;
+      if(ex>sx+g*2){
+        const mx=Math.max(sx+g,ex-g);
+        d=`M${sx} ${sy} H${mx-g} Q${mx} ${sy} ${mx} ${sy+Math.sign(ey-sy)*Math.min(g,Math.abs(ey-sy)/2||g)} V${ey-Math.sign(ey-sy)*g} Q${mx} ${ey} ${mx+g} ${ey} H${ex-6}`;
+        if(Math.abs(ey-sy)<1)d=`M${sx} ${sy} H${ex-6}`;
+      }else{
+        const down=ey>sy?1:-1;const my=sy+down*22;
+        d=`M${sx} ${sy} H${sx+g} V${my} H${ex-g} V${ey} H${ex-6}`;
+      }
+      paths+=`<path class="dep-path ${isC?'crit':''}" d="${d}"/>`;
+      paths+=`<path class="dep-arrow ${isC?'crit':''}" d="M${ex-6} ${ey-4} L${ex} ${ey} L${ex-6} ${ey+4} Z"/>`;
+    });
+  });
+  svg.innerHTML=paths;
+}
+
+function buildTicks(){
+  const z=ZOOM[zoom];const minor=[],major=[];
+  const mkMajor=(label,x,w)=>major.push({label,x,w});
+  let cur=parse(iso(range.start));
+  if(zoom==='day'){
+    let mStart=0,mLabel=fmt(cur,{year:'numeric',month:'long'}),mMonth=cur.getMonth();
+    for(let i=0;i<range.days;i++){
+      const d=addDays(range.start,i);const x=i*z.dayW;
+      minor.push({x,w:z.dayW,label:String(d.getDate()),we:isWeekend(d),mo:d.getDate()===1,first:d.getDate()===1});
+      if(d.getMonth()!==mMonth||i===range.days-1){
+        const end=(i===range.days-1&&d.getMonth()===mMonth)?(i+1):i;
+        mkMajor(mLabel,mStart*z.dayW,(end-mStart)*z.dayW);
+        mStart=i;mMonth=d.getMonth();mLabel=fmt(d,{year:'numeric',month:'long'});
+        if(i===range.days-1&&end===i)mkMajor(mLabel,mStart*z.dayW,z.dayW);
+      }
+    }
+  }else if(zoom==='week'){
+    let i=0;let mMonth=cur.getMonth(),mStart=0,mLabel=fmt(cur,{year:'numeric',month:'long'});
+    while(i<range.days){
+      const d=addDays(range.start,i);const x=i*z.dayW;const w=7*z.dayW;
+      minor.push({x,w,label:fmt(d,{month:'numeric',day:'numeric'}),we:false,mo:false,first:false});
+      const mid=addDays(range.start,i+3);
+      if(mid.getMonth()!==mMonth){
+        mkMajor(mLabel,mStart*z.dayW,(i-mStart)*z.dayW);
+        mStart=i;mMonth=mid.getMonth();mLabel=fmt(mid,{year:'numeric',month:'long'});
+      }
+      i+=7;
+    }
+    mkMajor(mLabel,mStart*z.dayW,(range.days-mStart)*z.dayW);
+  }else{ // month
+    let d=new Date(range.start.getFullYear(),range.start.getMonth(),1);
+    let yStart=0,yYear=d.getFullYear(),yLabel=String(d.getFullYear());let acc=0;
+    while(d<=range.end){
+      const dim=new Date(d.getFullYear(),d.getMonth()+1,0).getDate();
+      const off=diffDays(range.start,d);const x=off*z.dayW;const w=dim*z.dayW;
+      minor.push({x,w,label:fmt(d,{month:'short'}),we:false,mo:true,first:d.getMonth()===0});
+      if(d.getFullYear()!==yYear){
+        mkMajor(yLabel,yStart,x-yStart);yStart=x;yYear=d.getFullYear();yLabel=String(d.getFullYear());
+      }
+      d=new Date(d.getFullYear(),d.getMonth()+1,1);
+    }
+    mkMajor(yLabel,yStart,range.days*z.dayW-yStart);
+  }
+  return {minor,major};
+}
+
+function progRing(p,color){
+  const r=10,c=2*Math.PI*r,off=c*(1-p/100);
+  return `<svg class="ring" viewBox="0 0 26 26"><circle class="bg" cx="13" cy="13" r="${r}"/>
+    <circle cx="13" cy="13" r="${r}" stroke="${color}" stroke-dasharray="${c}" stroke-dashoffset="${off}" stroke-linecap="round"/></svg>
+    <span class="plabel" style="left:50%;transform:translateX(-50%)">${p}</span>`;
+}
+function esc(s){return String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
+
+// ---------- drag interactions ----------
+let drag=null;
+$('#bars').addEventListener('pointerdown',e=>{
+  const bar=e.target.closest('.bar,.ms');if(!bar)return;
+  const t=getTask(bar.dataset.id);if(!t)return;
+  if(bar.classList.contains('parent'))return; // parents auto-rolled
+  const hdl=e.target.dataset.hdl;
+  const dur=diffDays(t.start,t.end);
+  drag={id:t.id,mode:hdl||'move',startX:e.clientX,origStart:t.start,origEnd:t.end,dur,dayW:ZOOM[zoom].dayW,moved:false};
+  bar.classList.add('dragging');
+  e.currentTarget.setPointerCapture(e.pointerId); // capture on persistent #bars, survives re-render
+  e.preventDefault();
+});
+$('#bars').addEventListener('pointermove',e=>{
+  if(!drag)return;
+  const dx=e.clientX-drag.startX;
+  const shift=Math.round(dx/drag.dayW);
+  if(shift!==0)drag.moved=true;
+  const t=getTask(drag.id);
+  if(drag.mode==='move'){
+    t.start=iso(addDays(drag.origStart,shift));
+    t.end=iso(addDays(drag.origEnd,shift));
+  }else if(drag.mode==='l'){
+    let ns=addDays(drag.origStart,shift);
+    if(diffDays(ns,drag.origEnd)<0)ns=parse(drag.origEnd);
+    t.start=iso(ns);t.end=drag.origEnd;
+  }else if(drag.mode==='r'){
+    let ne=addDays(drag.origEnd,shift);
+    if(diffDays(drag.origStart,ne)<0)ne=parse(drag.origStart);
+    t.end=iso(ne);t.start=drag.origStart;
+  }
+  liveRender();
+});
+$('#bars').addEventListener('pointerup',e=>{
+  if(!drag)return;const d=drag;drag=null;
+  if(!d.moved){openEdit(d.id);}
+  else{save();render();}
+});
+$('#bars').addEventListener('pointercancel',()=>{drag=null;render();});
+
+// lightweight re-render during drag (skip full DOM rebuild for smoothness)
+let rafId=null;
+function liveRender(){if(rafId)return;rafId=requestAnimationFrame(()=>{rafId=null;render();});}
+
+// caret / row actions
+$('#lbody').addEventListener('click',e=>{
+  const car=e.target.closest('[data-caret]');
+  if(car){const t=getTask(car.dataset.caret);t.collapsed=!t.collapsed;render();return;}
+  const add=e.target.closest('[data-add]');
+  if(add){openNew(add.dataset.add);return;}
+  const ed=e.target.closest('[data-edit]');
+  if(ed){openEdit(ed.dataset.edit);return;}
+  const row=e.target.closest('.trow');
+  if(row){openEdit(row.dataset.id);}
+});
+
+// ---------- synced scroll ----------
+const rbody=$('#rbody'),lbody=$('#lbody'),rhead=$('#rhead'),rheadInner=$('#rheadInner');
+rbody.addEventListener('scroll',()=>{
+  lbody.scrollTop=rbody.scrollTop;
+  rheadInner.style.transform=`translateX(${-rbody.scrollLeft}px)`;
+});
+lbody.addEventListener('wheel',e=>{rbody.scrollTop+=e.deltaY;e.preventDefault();},{passive:false});
+
+// ---------- toolbar ----------
+$('#zoomSeg').addEventListener('click',e=>{
+  const b=e.target.closest('[data-z]');if(!b)return;
+  zoom=b.dataset.z;$$('#zoomSeg button').forEach(x=>x.classList.toggle('on',x===b));render();
+});
+$('#critChk').addEventListener('change',e=>{showCrit=e.target.checked;$('#critToggle').classList.toggle('on',showCrit);render();});
+$('#todayBtn').addEventListener('click',()=>{
+  const x=xOf(new Date())-rbody.clientWidth/2;rbody.scrollLeft=Math.max(0,x);
+});
+$('#projName').addEventListener('input',e=>{state.name=e.target.value;save();});
+$('#projName').value=state.name;
+
+// export / import
+$('#exportBtn').addEventListener('click',()=>{
+  const blob=new Blob([JSON.stringify(state,null,2)],{type:'application/json'});
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);
+  a.download=(state.name||'gantt').replace(/\s+/g,'_')+'.json';a.click();URL.revokeObjectURL(a.href);
+});
+$('#importBtn').addEventListener('click',()=>$('#fileInput').click());
+$('#fileInput').addEventListener('change',e=>{
+  const f=e.target.files[0];if(!f)return;const r=new FileReader();
+  r.onload=()=>{try{const d=JSON.parse(r.result);if(d.tasks){state=d;$('#projName').value=state.name||'';save();render();}else alert('檔案格式不符');}catch(err){alert('無法解析 JSON');}};
+  r.readAsText(f);e.target.value='';
+});
+
+// ---------- modal ----------
+const ov=$('#overlay');
+function openNew(parentId){
+  editingId=null;
+  $('#modalTitle').textContent=parentId?'新增子任務':'新增任務';
+  $('#modalSub').textContent=parentId?('隸屬於「'+getTask(parentId).name+'」'):'設定任務的名稱、時間與相依關係';
+  const t=new Date();
+  fillForm({name:'',start:iso(t),end:iso(addDays(t,3)),type:'task',who:'',progress:0,cat:'plan',deps:[]},parentId);
+  $('#delBtn').style.visibility='hidden';
+  showModal();
+}
+function openEdit(id){
+  const t=getTask(id);if(!t)return;editingId=id;
+  $('#modalTitle').textContent='編輯任務';
+  $('#modalSub').textContent=isParent(id)?'父任務的日期與進度由子任務自動彙總':'調整任務細節';
+  fillForm(t,t.parentId);
+  $('#delBtn').style.visibility='visible';
+  showModal();
+}
+let formParent=null;
+function fillForm(t,parentId){
+  formParent=parentId||null;
+  $('#fName').value=t.name||'';
+  $('#fStart').value=t.start;$('#fEnd').value=t.end;
+  $('#fType').value=t.type||'task';
+  $('#fWho').value=t.who||'';
+  $('#fProg').value=t.progress||0;$('#fProgVal').textContent=(t.progress||0)+'%';
+  // swatches
+  $('#fSwatches').innerHTML=CATS.map(c=>`<div class="sw ${c.key===(t.cat||'plan')?'on':''}" data-cat="${c.key}" style="background:${c.color}" title="${c.name}"></div>`).join('');
+  // deps
+  const others=state.tasks.filter(x=>x.id!==t.id&&!isDescendant(x.id,t.id));
+  $('#fDeps').innerHTML=others.length?others.map(x=>`<label class="dep-item"><input type="checkbox" value="${x.id}" ${(t.deps||[]).includes(x.id)?'checked':''}><span class="dot" style="background:${(CATS.find(c=>c.key===x.cat)||CATS[0]).color}"></span>${esc(x.name)}</label>`).join(''):'<div style="color:var(--muted);font-size:12px;padding:4px">尚無其他任務</div>';
+  const isP=t.id&&isParent(t.id);
+  $('#fStart').disabled=isP;$('#fEnd').disabled=isP;$('#fProg').disabled=isP;
+}
+function isDescendant(id,ofId){if(!ofId)return false;let c=getTask(id);while(c){if(c.parentId===ofId)return true;c=getTask(c.parentId);}return false;}
+$('#fSwatches').addEventListener('click',e=>{const s=e.target.closest('.sw');if(!s)return;$$('#fSwatches .sw').forEach(x=>x.classList.remove('on'));s.classList.add('on');});
+$('#fType').addEventListener('change',e=>{const ms=e.target.value==='milestone';$('#fEnd').disabled=ms;if(ms)$('#fEnd').value=$('#fStart').value;});
+$('#fStart').addEventListener('change',()=>{if($('#fType').value==='milestone')$('#fEnd').value=$('#fStart').value;});
+$('#fProg').addEventListener('input',e=>$('#fProgVal').textContent=e.target.value+'%');
+function showModal(){ov.classList.add('show');setTimeout(()=>$('#fName').focus(),50);}
+function hideModal(){ov.classList.remove('show');}
+$('#cancelBtn').addEventListener('click',hideModal);
+ov.addEventListener('click',e=>{if(e.target===ov)hideModal();});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&ov.classList.contains('show'))hideModal();});
+
+$('#saveBtn').addEventListener('click',()=>{
+  const name=$('#fName').value.trim();if(!name){$('#fName').focus();return;}
+  const type=$('#fType').value;
+  let start=$('#fStart').value,end=$('#fEnd').value;
+  if(type==='milestone')end=start;
+  if(diffDays(start,end)<0){const tmp=start;start=end;end=tmp;}
+  const cat=($('#fSwatches .sw.on')||{}).dataset?.cat||'plan';
+  const who=$('#fWho').value.trim();
+  const progress=type==='milestone'?0:+$('#fProg').value;
+  const deps=$$('#fDeps input:checked').map(i=>i.value);
+  if(editingId){
+    const t=getTask(editingId);
+    Object.assign(t,{name,type,cat,who,deps});
+    if(!isParent(editingId)){t.start=start;t.end=end;t.progress=progress;}
+  }else{
+    const id='t'+Date.now()+Math.floor(Math.random()*1000);
+    state.tasks.push({id,name,start,end,type,cat,who,progress,deps,parentId:formParent,collapsed:false});
+    if(formParent){const p=getTask(formParent);p.collapsed=false;}
+  }
+  hideModal();render();
+});
+$('#delBtn').addEventListener('click',()=>{
+  if(!editingId)return;
+  if(!confirm('確定刪除此任務'+(isParent(editingId)?'及其所有子任務':'')+'?'))return;
+  const ids=new Set([editingId]);
+  let grew=true;while(grew){grew=false;state.tasks.forEach(t=>{if(t.parentId&&ids.has(t.parentId)&&!ids.has(t.id)){ids.add(t.id);grew=true;}});}
+  state.tasks=state.tasks.filter(t=>!ids.has(t.id));
+  state.tasks.forEach(t=>t.deps=(t.deps||[]).filter(d=>!ids.has(d)));
+  hideModal();render();
+});
+$('#addBtn').addEventListener('click',()=>openNew(null));
+
+// init
+render();
+setTimeout(()=>$('#todayBtn').click(),100);
+})();
+</script>
+</body>
+</html>
